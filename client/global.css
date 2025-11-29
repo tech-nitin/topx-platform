@@ -1,0 +1,118 @@
+@import url("https://fonts.googleapis.com/css2?family=Fira+Code:wght@300;400;500;600;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /**
+   * Terminal/Hacker themed color scheme
+   * Using dark colors with green accents for terminal aesthetics
+  */
+  :root {
+    --background: 220 13% 8%;
+    --foreground: 120 100% 80%;
+
+    --card: 220 13% 10%;
+    --card-foreground: 120 100% 80%;
+
+    --popover: 220 13% 10%;
+    --popover-foreground: 120 100% 80%;
+
+    --primary: 120 100% 50%;
+    --primary-foreground: 220 13% 8%;
+
+    --secondary: 220 13% 15%;
+    --secondary-foreground: 120 100% 80%;
+
+    --muted: 220 13% 15%;
+    --muted-foreground: 120 50% 60%;
+
+    --accent: 82 100% 60%;
+    --accent-foreground: 220 13% 8%;
+
+    --destructive: 0 100% 60%;
+    --destructive-foreground: 220 13% 8%;
+
+    --border: 120 50% 30%;
+    --input: 220 13% 15%;
+    --ring: 120 100% 50%;
+
+    --radius: 0.5rem;
+
+    --terminal-green: 120 100% 50%;
+    --terminal-green-dim: 120 50% 40%;
+    --terminal-cyan: 180 100% 50%;
+    --terminal-yellow: 60 100% 50%;
+    --terminal-red: 0 100% 60%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: "Fira Code", monospace;
+  }
+
+  .terminal-bg {
+    background:
+      radial-gradient(
+        circle at 50% 0%,
+        rgba(0, 255, 0, 0.1) 0%,
+        transparent 50%
+      ),
+      linear-gradient(180deg, rgba(0, 20, 0, 0.8) 0%, rgba(0, 40, 0, 0.4) 100%);
+  }
+
+  .terminal-text {
+    font-family: "Fira Code", monospace;
+    color: hsl(var(--terminal-green));
+  }
+
+  .terminal-glow {
+    box-shadow: 0 0 20px rgba(0, 255, 0, 0.3);
+  }
+
+  .typing-animation {
+    overflow: hidden;
+    white-space: nowrap;
+    border-right: 2px solid hsl(var(--terminal-green));
+    animation:
+      typing 3s steps(40, end),
+      blink-caret 0.75s step-end infinite;
+  }
+
+  @keyframes typing {
+    from {
+      width: 0;
+    }
+    to {
+      width: 100%;
+    }
+  }
+
+  @keyframes blink-caret {
+    from,
+    to {
+      border-color: transparent;
+    }
+    50% {
+      border-color: hsl(var(--terminal-green));
+    }
+  }
+
+  .matrix-bg {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: -1;
+    opacity: 0.1;
+  }
+}
