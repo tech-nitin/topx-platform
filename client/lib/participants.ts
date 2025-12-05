@@ -38,6 +38,13 @@ export const PARTICIPANTS = [
   "Vinay Rathore",
   "Yash Tomar",
   "Zaki Khan",
+   "Ajeet kushwah",
+  "Ansh Shukla",
+  "Kabir Yadav",
+  "Devanshu Soni",
+  "Prateek Markam",
+  "Raagib Ansari",
+  "Aadi Jain"
 ] as const;
 
 export function generateParticipantOptions(): string[] {
