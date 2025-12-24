@@ -15,7 +15,7 @@ export type Database = {
           participant_name: string;
           team_id?: string; // legacy
           level: number | null;
-          password?: string; // legacy
+          password?: string | null;
           difficulty_rating: number | null;
           submission_file_url: string | null;
           submission_file_name: string | null;
@@ -25,7 +25,7 @@ export type Database = {
           participant_name: string;
           team_id?: string; // legacy
           level?: number | null;
-          password?: string; // legacy
+          password?: string | null;
           difficulty_rating?: number | null;
           submission_file_url?: string | null;
           submission_file_name?: string | null;
@@ -34,10 +34,27 @@ export type Database = {
           participant_name?: string;
           team_id?: string; // legacy
           level?: number | null;
-          password?: string; // legacy
+          password?: string | null;
           difficulty_rating?: number | null;
           submission_file_url?: string | null;
           submission_file_name?: string | null;
+        };
+      };
+      participant_passwords: {
+        Row: {
+          participant_name: string;
+          password: string;
+          created_at: string;
+        };
+        Insert: {
+          participant_name: string;
+          password: string;
+          created_at?: string;
+        };
+        Update: {
+          participant_name?: string;
+          password?: string;
+          created_at?: string;
         };
       };
     };

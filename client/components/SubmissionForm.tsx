@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
@@ -25,6 +25,8 @@ import MatrixBackground from "./MatrixBackground";
 
 export default function SubmissionForm() {
   const [participantName, setParticipantName] = useState("");
+  const [participantSearch, setParticipantSearch] = useState("");
+  const [submissionPassword, setSubmissionPassword] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [lastSubmission, setLastSubmission] = useState<{ time: string } | null>(
@@ -32,30 +34,58 @@ export default function SubmissionForm() {
   );
 
   const participantOptions = generateParticipantOptions();
+  const filteredParticipants = useMemo(() => {
+    const query = participantSearch.trim().toLowerCase();
+    if (!query) return participantOptions;
+    return participantOptions.filter((name) =>
+      name.toLowerCase().includes(query),
+    );
+  }, [participantOptions, participantSearch]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!participantName || !selectedFile) {
-      toast.error("Please select your name and upload a PDF file");
+    const normalizedPassword = submissionPassword.trim();
+
+    if (!participantName || !selectedFile || !normalizedPassword) {
+      toast.error(
+        "Please select your name, enter your participant password, and upload a file",
+      );
       return;
     }
 
-    if (selectedFile.type !== "application/pdf") {
-      toast.error("Only PDF files are allowed");
+    const isPdf = selectedFile.type === "application/pdf";
+    const isImage = selectedFile.type.startsWith("image/");
+    if (!isPdf && !isImage) {
+      toast.error("Only PDF or image files are allowed");
       return;
     }
 
     setIsSubmitting(true);
 
     try {
+      const { data: passwordValid, error: passwordError } =
+        await supabase.rpc("verify_submission_password", {
+          p_participant_name: participantName,
+          p_password: normalizedPassword,
+        });
+
+      if (passwordError) {
+        throw passwordError;
+      }
+
+      if (!passwordValid) {
+        toast.error("Invalid password for the selected participant.");
+        return;
+      }
+
       const timestamp = Date.now();
       const path = `${participantName.replace(/\s+/g, "_")}/${timestamp}-${selectedFile.name}`;
 
       const { error: uploadError } = await supabase.storage
         .from("submissions")
         .upload(path, selectedFile, {
-          contentType: "application/pdf",
+          contentType: selectedFile.type,
           upsert: true,
         });
 
@@ -69,6 +99,7 @@ export default function SubmissionForm() {
 
       const { error } = await supabase.from("submissions").insert({
         participant_name: participantName,
+        password: normalizedPassword,
         submission_file_url: publicUrl,
         submission_file_name: selectedFile.name,
         level: null,
@@ -81,6 +112,8 @@ export default function SubmissionForm() {
           toast.error(
             "❌ Database not set up! Please run the SQL setup script in Supabase first.",
           );
+        } else if (error.message.includes("row-level security policy")) {
+          toast.error("Invalid password for the selected participant.");
         } else if (error.message.includes("permission denied")) {
           toast.error(
             "❌ Database permissions issue. Check RLS policies in Supabase.",
@@ -94,6 +127,7 @@ export default function SubmissionForm() {
         toast.success("✅ Submission uploaded successfully! 🚀");
         setLastSubmission({ time: new Date().toLocaleTimeString() });
         setSelectedFile(null);
+        setSubmissionPassword("");
       }
     } catch (error: any) {
       console.error("Submission error:", error);
@@ -153,7 +187,7 @@ export default function SubmissionForm() {
               Submit Your SUBMISSION
             </CardTitle>
             <CardDescription className="text-terminal-green-dim">
-              Select your name and upload your PDF file
+              Select your name, enter your unique password, and upload your PDF or image file
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -174,15 +208,31 @@ export default function SubmissionForm() {
                     <SelectValue placeholder="Select your Name" />
                   </SelectTrigger>
                   <SelectContent className="bg-popover border-terminal-green-dim max-h-60 overflow-y-auto">
-                    {participantOptions.map((name) => (
-                      <SelectItem
-                        key={name}
-                        value={name}
-                        className="text-foreground"
-                      >
-                        {name}
-                      </SelectItem>
-                    ))}
+                    <div className="p-2">
+                      <Input
+                        type="text"
+                        placeholder="Search names..."
+                        value={participantSearch}
+                        onChange={(e) => setParticipantSearch(e.target.value)}
+                        onKeyDown={(e) => e.stopPropagation()}
+                        className="bg-input border-terminal-green-dim text-foreground font-mono"
+                      />
+                    </div>
+                    {filteredParticipants.length === 0 ? (
+                      <div className="px-3 py-2 text-xs text-terminal-green-dim">
+                        No matches found
+                      </div>
+                    ) : (
+                      filteredParticipants.map((name) => (
+                        <SelectItem
+                          key={name}
+                          value={name}
+                          className="text-foreground"
+                        >
+                          {name}
+                        </SelectItem>
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
                 {participantName && (
@@ -196,16 +246,35 @@ export default function SubmissionForm() {
 
               <div className="space-y-2">
                 <Label
+                  htmlFor="submission-password"
+                  className="text-terminal-green flex items-center gap-2"
+                >
+                  <Lock size={16} />
+                  Participant Password
+                </Label>
+                <Input
+                  id="submission-password"
+                  type="password"
+                  placeholder="Enter your unique password"
+                  value={submissionPassword}
+                  onChange={(e) => setSubmissionPassword(e.target.value)}
+                  className="bg-input border-terminal-green-dim text-foreground font-mono"
+                  autoComplete="off"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label
                   htmlFor="submission"
                   className="text-terminal-green flex items-center gap-2"
                 >
                   <FileUp size={16} />
-                  Upload PDF
+                  Upload File
                 </Label>
                 <Input
                   id="submission"
                   type="file"
-                  accept="application/pdf"
+                  accept="application/pdf,image/*"
                   onChange={(e) => {
                     const file = e.target.files?.[0] || null;
                     setSelectedFile(file);
@@ -214,7 +283,7 @@ export default function SubmissionForm() {
                 />
                 <p className="text-xs text-terminal-green-dim flex items-center gap-1">
                   <AlertCircle size={12} />
-                  Only PDF files are accepted. Max size 5 MB
+                  Only PDF or image files are accepted. Max size 5 MB
                 </p>
               </div>
 
@@ -229,7 +298,7 @@ export default function SubmissionForm() {
                     Uploading...
                   </div>
                 ) : (
-                  "Submit PDF"
+                  "Submit File"
                 )}
               </Button>
             </form>

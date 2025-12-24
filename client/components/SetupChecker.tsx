@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../lib/supabase";
 import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
 import { Alert, AlertDescription } from "./ui/alert";
 import {
@@ -25,6 +27,8 @@ export default function SetupChecker() {
     permissions: "checking",
     data: "checking",
   });
+  const [participantName, setParticipantName] = useState("");
+  const [submissionPassword, setSubmissionPassword] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [isRetrying, setIsRetrying] = useState(false);
 
@@ -73,31 +77,44 @@ export default function SetupChecker() {
       setStatus((prev) => ({ ...prev, table: "success" }));
 
       // Test 3: Insert permissions
-      const testSubmission = {
-        participant_name: "Test Participant 999",
-        level: 1,
-        password: "test-" + Date.now(),
-        difficulty_rating: 5,
-      };
+      const normalizedName = participantName.trim();
+      const normalizedPassword = submissionPassword.trim();
+      let insertedId: number | null = null;
 
-      const { data: insertData, error: insertError } = await supabase
-        .from("submissions")
-        .insert(testSubmission)
-        .select();
-
-      if (insertError) {
+      if (!normalizedName || !normalizedPassword) {
         setStatus((prev) => ({ ...prev, permissions: "error" }));
         setErrors((prev) => [
           ...prev,
-          `Insert permission error: ${insertError.message}`,
+          "Insert permission check skipped. Enter the participant name and password above.",
         ]);
-        return;
+      } else {
+        const testSubmission = {
+          participant_name: normalizedName,
+          level: 1,
+          password: normalizedPassword,
+          difficulty_rating: 5,
+        };
+
+        const { data: insertData, error: insertError } = await supabase
+          .from("submissions")
+          .insert(testSubmission)
+          .select();
+
+        if (insertError) {
+          setStatus((prev) => ({ ...prev, permissions: "error" }));
+          setErrors((prev) => [
+            ...prev,
+            `Insert permission error: ${insertError.message}`,
+          ]);
+          return;
+        }
+        setStatus((prev) => ({ ...prev, permissions: "success" }));
+        insertedId = insertData?.[0]?.id ?? null;
       }
-      setStatus((prev) => ({ ...prev, permissions: "success" }));
 
       // Clean up test data
-      if (insertData?.[0]?.id) {
-        await supabase.from("submissions").delete().eq("id", insertData[0].id);
+      if (insertedId) {
+        await supabase.from("submissions").delete().eq("id", insertedId);
       }
 
       // Test 4: Read existing data
@@ -153,6 +170,31 @@ export default function SetupChecker() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="setup-participant">Participant Name</Label>
+            <Input
+              id="setup-participant"
+              type="text"
+              placeholder="Enter a participant name"
+              value={participantName}
+              onChange={(e) => setParticipantName(e.target.value)}
+              autoComplete="off"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="setup-password">Participant Password</Label>
+            <Input
+              id="setup-password"
+              type="password"
+              placeholder="Enter the participant password"
+              value={submissionPassword}
+              onChange={(e) => setSubmissionPassword(e.target.value)}
+              autoComplete="off"
+            />
+            <p className="text-xs text-muted-foreground">
+              Required to test insert permissions for that participant.
+            </p>
+          </div>
           <div className="grid gap-3">
             <div className="flex items-center justify-between p-3 border rounded">
               <span>Database Connection</span>
@@ -237,6 +279,7 @@ export default function SetupChecker() {
 CREATE TABLE IF NOT EXISTS public.submissions (
     id BIGSERIAL PRIMARY KEY,
     participant_name TEXT NOT NULL,
+    password TEXT,
     level INTEGER,
     submission_file_url TEXT,
     submission_file_name TEXT,
@@ -244,15 +287,78 @@ CREATE TABLE IF NOT EXISTS public.submissions (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
 );
 
+ALTER TABLE public.submissions ADD COLUMN IF NOT EXISTS password TEXT;
+
+-- Store unique passwords per participant
+CREATE TABLE IF NOT EXISTS public.participant_passwords (
+    participant_name TEXT PRIMARY KEY,
+    password TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
+);
+
+ALTER TABLE public.participant_passwords ENABLE ROW LEVEL SECURITY;
+
+-- Verify participant password (used by RLS policy)
+CREATE OR REPLACE FUNCTION public.verify_submission_password(
+    p_participant_name TEXT,
+    p_password TEXT
+)
+RETURNS BOOLEAN
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.participant_passwords p
+    WHERE p.participant_name = p_participant_name
+      AND p.password = p_password
+  );
+$$;
+
+GRANT EXECUTE ON FUNCTION public.verify_submission_password(TEXT, TEXT) TO anon;
+GRANT EXECUTE ON FUNCTION public.verify_submission_password(TEXT, TEXT) TO authenticated;
+
 -- Enable Row Level Security
 ALTER TABLE public.submissions ENABLE ROW LEVEL SECURITY;
 
 -- Create policies for public access
+DROP POLICY IF EXISTS "Allow all operations on submissions" ON public.submissions;
+DROP POLICY IF EXISTS "Enable read access for all users" ON public.submissions;
+DROP POLICY IF EXISTS "Enable insert access for all users" ON public.submissions;
+DROP POLICY IF EXISTS "Enable insert access with shared password" ON public.submissions;
+DROP POLICY IF EXISTS "Enable insert access with participant password" ON public.submissions;
+DROP POLICY IF EXISTS "Enable delete access for all users" ON public.submissions;
 CREATE POLICY "Enable read access for all users" ON public.submissions
     FOR SELECT USING (true);
 
-CREATE POLICY "Enable insert access for all users" ON public.submissions
-    FOR INSERT WITH CHECK (true);
+CREATE POLICY "Enable insert access with participant password" ON public.submissions
+    FOR INSERT WITH CHECK (public.verify_submission_password(participant_name, password));
+
+CREATE POLICY "Enable delete access for all users" ON public.submissions
+    FOR DELETE USING (true);
+
+-- Optional: scrub stored password after insert to avoid exposing it in reads
+CREATE OR REPLACE FUNCTION public.scrub_submission_password()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.password = NULL;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS scrub_submission_password ON public.submissions;
+CREATE TRIGGER scrub_submission_password
+BEFORE INSERT ON public.submissions
+FOR EACH ROW
+EXECUTE FUNCTION public.scrub_submission_password();
+
+-- Insert participant passwords (examples)
+-- INSERT INTO public.participant_passwords (participant_name, password) VALUES
+-- ('Akshit', 'your-unique-password-1'),
+-- ('Anand Patel', 'your-unique-password-2');
 
 -- Grant permissions
 GRANT ALL ON public.submissions TO anon;

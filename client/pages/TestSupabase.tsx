@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { supabase } from "../lib/supabase";
 import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
 import {
   Card,
   CardContent,
@@ -22,6 +24,8 @@ export default function TestSupabase() {
   });
   const [results, setResults] = useState<{ [key: string]: any }>({});
   const [isRunning, setIsRunning] = useState(false);
+  const [participantName, setParticipantName] = useState("");
+  const [submissionPassword, setSubmissionPassword] = useState("");
 
   const updateTest = (
     test: string,
@@ -59,23 +63,33 @@ export default function TestSupabase() {
     // Test 2: Insert
     updateTest("insert", "running");
     try {
-      const { data, error } = await supabase
-        .from("submissions")
-        .insert({
-          participant_name: "Test Participant 999",
-          level: 1,
-          password: "test-password-" + Date.now(),
-          difficulty_rating: 5,
-        })
-        .select();
+      const normalizedName = participantName.trim();
+      const normalizedPassword = submissionPassword.trim();
+      if (!normalizedName || !normalizedPassword) {
+        updateTest(
+          "insert",
+          "error",
+          "Enter the participant name and password to test inserts.",
+        );
+      } else {
+        const { data, error } = await supabase
+          .from("submissions")
+          .insert({
+            participant_name: normalizedName,
+            level: 1,
+            password: normalizedPassword,
+            difficulty_rating: 5,
+          })
+          .select();
 
-      if (error) throw error;
+        if (error) throw error;
 
-      updateTest("insert", "success", "Insert successful!");
+        updateTest("insert", "success", "Insert successful!");
 
-      // Clean up
-      if (data?.[0]?.id) {
-        await supabase.from("submissions").delete().eq("id", data[0].id);
+        // Clean up
+        if (data?.[0]?.id) {
+          await supabase.from("submissions").delete().eq("id", data[0].id);
+        }
       }
     } catch (error: any) {
       updateTest("insert", "error", error.message);
@@ -163,86 +177,114 @@ export default function TestSupabase() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-4">
-              <div className="flex items-center justify-between p-4 border rounded">
-                <div className="flex items-center gap-3">
-                  {getStatusIcon(tests.connection)}
-                  <div>
-                    <h3 className="font-medium">Database Connection</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Testing basic connectivity and table access
-                    </p>
+            <div className="space-y-6">
+              <div className="space-y-2">
+                <Label htmlFor="test-participant">Participant Name</Label>
+                <Input
+                  id="test-participant"
+                  type="text"
+                  placeholder="Enter a participant name"
+                  value={participantName}
+                  onChange={(e) => setParticipantName(e.target.value)}
+                  autoComplete="off"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="test-password">Participant Password</Label>
+                <Input
+                  id="test-password"
+                  type="password"
+                  placeholder="Enter the participant password"
+                  value={submissionPassword}
+                  onChange={(e) => setSubmissionPassword(e.target.value)}
+                  autoComplete="off"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Required for the insert test for that participant.
+                </p>
+              </div>
+
+              <div className="grid gap-4">
+                <div className="flex items-center justify-between p-4 border rounded">
+                  <div className="flex items-center gap-3">
+                    {getStatusIcon(tests.connection)}
+                    <div>
+                      <h3 className="font-medium">Database Connection</h3>
+                      <p className="text-sm text-muted-foreground">
+                        Testing basic connectivity and table access
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    {getStatusBadge(tests.connection)}
+                    {results.connection && (
+                      <p className="text-xs mt-1 text-muted-foreground">
+                        {results.connection}
+                      </p>
+                    )}
                   </div>
                 </div>
-                <div className="text-right">
-                  {getStatusBadge(tests.connection)}
-                  {results.connection && (
-                    <p className="text-xs mt-1 text-muted-foreground">
-                      {results.connection}
-                    </p>
-                  )}
+
+                <div className="flex items-center justify-between p-4 border rounded">
+                  <div className="flex items-center gap-3">
+                    {getStatusIcon(tests.insert)}
+                    <div>
+                      <h3 className="font-medium">Insert Operations</h3>
+                      <p className="text-sm text-muted-foreground">
+                        Testing write permissions and data validation
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    {getStatusBadge(tests.insert)}
+                    {results.insert && (
+                      <p className="text-xs mt-1 text-muted-foreground">
+                        {results.insert}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between p-4 border rounded">
+                  <div className="flex items-center gap-3">
+                    {getStatusIcon(tests.realtime)}
+                    <div>
+                      <h3 className="font-medium">Live Updates (Polling)</h3>
+                      <p className="text-sm text-muted-foreground">
+                        Testing polling mechanism for live updates
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    {getStatusBadge(tests.realtime)}
+                    {results.realtime && (
+                      <p className="text-xs mt-1 text-muted-foreground">
+                        {results.realtime}
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between p-4 border rounded">
-                <div className="flex items-center gap-3">
-                  {getStatusIcon(tests.insert)}
-                  <div>
-                    <h3 className="font-medium">Insert Operations</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Testing write permissions and data validation
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  {getStatusBadge(tests.insert)}
-                  {results.insert && (
-                    <p className="text-xs mt-1 text-muted-foreground">
-                      {results.insert}
-                    </p>
+              <div className="text-center">
+                <Button
+                  onClick={runTests}
+                  disabled={isRunning}
+                  className="w-full max-w-xs"
+                >
+                  {isRunning ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin mr-2" />
+                      Running Tests...
+                    </>
+                  ) : (
+                    <>
+                      <Wifi className="w-4 h-4 mr-2" />
+                      Run Connection Tests
+                    </>
                   )}
-                </div>
+                </Button>
               </div>
-
-              <div className="flex items-center justify-between p-4 border rounded">
-                <div className="flex items-center gap-3">
-                  {getStatusIcon(tests.realtime)}
-                  <div>
-                    <h3 className="font-medium">Live Updates (Polling)</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Testing polling mechanism for live updates
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  {getStatusBadge(tests.realtime)}
-                  {results.realtime && (
-                    <p className="text-xs mt-1 text-muted-foreground">
-                      {results.realtime}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-6 text-center">
-              <Button
-                onClick={runTests}
-                disabled={isRunning}
-                className="w-full max-w-xs"
-              >
-                {isRunning ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin mr-2" />
-                    Running Tests...
-                  </>
-                ) : (
-                  <>
-                    <Wifi className="w-4 h-4 mr-2" />
-                    Run Connection Tests
-                  </>
-                )}
-              </Button>
             </div>
           </CardContent>
         </Card>

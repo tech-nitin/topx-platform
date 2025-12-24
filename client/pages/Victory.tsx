@@ -21,7 +21,7 @@ interface Submission {
   participant_name?: string;
   team_id?: string;
   level: number;
-  password: string;
+  password?: string | null;
   difficulty_rating: number;
   created_at: string;
 }
