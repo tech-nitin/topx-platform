@@ -6,11 +6,17 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
-import SubmissionForm from "./components/SubmissionForm";
+
 import AdminPanel from "./components/AdminPanel";
-import TestSupabase from "./pages/TestSupabase";
-import Victory from "./pages/Victory";
-import EventSummary from "./pages/EventSummary";
+import ProtectedRoute from "./components/ProtectedRoute";
+
+import Signup from "./pages/Signup";
+import Login from "./pages/Login";
+import Leaderboard from "./pages/Leaderboard";
+import Submit from "./pages/Submit";
+import Dashboard from "./pages/Dashboard";
+import MySubmissions from "./pages/MySubmissions";
+import Profile from "./pages/Profile";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -29,15 +35,73 @@ const App = () => (
           },
         }}
       />
+
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<SubmissionForm />} />
-          <Route path="/admin" element={<AdminPanel />} />
-          <Route path="/victory" element={<Victory />} />
-          <Route path="/summary" element={<EventSummary />} />
-          <Route path="/test" element={<TestSupabase />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+
+          {/* Public Routes */}
+          <Route path="/" element={<Login />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/signup" element={<Signup />} />
+
+          {/* Protected Routes */}
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/submit"
+            element={
+              <ProtectedRoute>
+                <Submit />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/my-submissions"
+            element={
+              <ProtectedRoute>
+                <MySubmissions />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute>
+                <Profile />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/leaderboard"
+            element={
+              <ProtectedRoute>
+                <Leaderboard />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute>
+                <AdminPanel />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* 404 */}
           <Route path="*" element={<NotFound />} />
+
         </Routes>
       </BrowserRouter>
     </TooltipProvider>
@@ -46,7 +110,6 @@ const App = () => (
 
 const container = document.getElementById("root")!;
 
-// Only create root if it doesn't exist (prevents hot reload issues)
 if (!container.hasAttribute("data-root-created")) {
   const root = createRoot(container);
   root.render(<App />);
